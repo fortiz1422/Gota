@@ -285,7 +285,7 @@ function EmailScreen({
               />
             </div>
             <p className="mt-1.5 text-[12px] leading-snug text-text-dim">
-              Te enviamos un código de 6 dígitos. Puede estar en spam.
+              Te enviamos un código por email. Puede estar en spam.
             </p>
           </div>
 
@@ -328,16 +328,13 @@ function EmailScreen({
 // ── Screen 3 — OTP ─────────────────────────────────────────────────────────────
 
 function OTPScreen({ email, onBack, destination }: { email: string; onBack: () => void; destination: string }) {
-  const [code, setCode] = useState(['', '', '', '', '', ''])
+  const [code, setCode] = useState('')
   const [seconds, setSeconds] = useState(27)
   const [verified, setVerified] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const refs = useRef<(HTMLInputElement | null)[]>([])
-
-  useEffect(() => {
-    refs.current[0]?.focus()
-  }, [])
+  const inputRef = useRef<HTMLInputElement>(null)
+  const validCode = /^\d{6,10}$/.test(code.trim())
 
   useEffect(() => {
     if (seconds <= 0) return
@@ -345,34 +342,25 @@ function OTPScreen({ email, onBack, destination }: { email: string; onBack: () =
     return () => clearTimeout(id)
   }, [seconds])
 
-  const handleVerify = async (token: string) => {
+  const handleVerify = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!validCode || verifying) return
     setVerifying(true)
     setError(null)
-    const { data, error } = await verifyOtpToken(email, token)
-    setVerifying(false)
-    if (error) {
-      setError('Código inválido. Revisá e intentá de nuevo.')
-      setCode(['', '', '', '', '', ''])
-      refs.current[0]?.focus()
-      return
-    }
-    if (data.user) {
+    try {
+      const { data, error } = await verifyOtpToken(email, code.trim())
+      if (error || !data.session) {
+        setError('Código inválido o vencido. Revisá el correo e intentá de nuevo.')
+        inputRef.current?.select()
+        return
+      }
       setVerified(true)
       window.location.assign(destination)
+    } catch {
+      setError('No pudimos verificar el código. Intentá de nuevo.')
+    } finally {
+      setVerifying(false)
     }
-  }
-
-  const handleDigit = (i: number, val: string) => {
-    if (!/^\d?$/.test(val)) return
-    const next = [...code]
-    next[i] = val
-    setCode(next)
-    if (val && i < 5) refs.current[i + 1]?.focus()
-    if (next.every((d) => d) && val) handleVerify(next.join(''))
-  }
-
-  const handleKey = (i: number, e: React.KeyboardEvent) => {
-    if (e.key === 'Backspace' && !code[i] && i > 0) refs.current[i - 1]?.focus()
   }
 
   const handleResend = () => {
@@ -385,7 +373,6 @@ function OTPScreen({ email, onBack, destination }: { email: string; onBack: () =
     /(.{2})(.*)(@.*)/,
     (_, a, b, c) => a + '*'.repeat(Math.max(0, b.length)) + c,
   )
-  const full = code.every((d) => d)
 
   if (verified) {
     return (
@@ -416,32 +403,25 @@ function OTPScreen({ email, onBack, destination }: { email: string; onBack: () =
       <Sheet>
         <div className="px-5 pt-7">
           <p className="mb-7 text-[14px] leading-snug text-text-secondary">
-            Te enviamos un código de 6 dígitos.{' '}
+            Te enviamos un código por email.{' '}
             <span className="font-semibold text-text-primary">Revisá también spam.</span>
           </p>
 
-          <div className="mb-6 flex justify-center gap-2.5">
-            {code.map((d, i) => (
-              <input
-                key={i}
-                ref={(el) => {
-                  refs.current[i] = el
-                }}
-                type="text"
-                inputMode="numeric"
-                maxLength={1}
-                value={d}
-                onChange={(e) => handleDigit(i, e.target.value)}
-                onKeyDown={(e) => handleKey(i, e)}
-                className="h-[54px] w-11 rounded-[14px] border text-center text-[22px] font-bold text-text-primary outline-none transition-all"
-                style={{
-                  background: d ? '#fff' : 'var(--color-bg-secondary)',
-                  borderColor: d ? 'rgba(33,120,168,0.4)' : 'transparent',
-                  boxShadow: d ? '0 0 0 4px rgba(33,120,168,0.1)' : 'none',
-                }}
-              />
-            ))}
-          </div>
+          <form id="email-code-form" onSubmit={handleVerify} className="mx-auto mb-6 max-w-xs">
+            <label htmlFor="email-code" className="sr-only">Código de inicio de sesión</label>
+            <input
+              id="email-code"
+              ref={inputRef}
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              autoFocus
+              value={code}
+              readOnly={verifying}
+              onChange={(event) => setCode(event.target.value)}
+              className="h-[54px] w-full rounded-[14px] border border-transparent bg-bg-secondary px-3 text-center text-[22px] font-bold tracking-[0.2em] text-text-primary focus:border-primary focus:outline-none"
+            />
+          </form>
 
           <div className="text-center">
             {seconds > 0 ? (
@@ -461,17 +441,18 @@ function OTPScreen({ email, onBack, destination }: { email: string; onBack: () =
             )}
           </div>
 
-          {error && <p className="mt-4 text-center text-[13px] text-danger">{error}</p>}
+          {error && <p role="alert" className="mt-4 text-center text-[13px] text-danger">{error}</p>}
         </div>
 
         <div className="flex-1" />
 
         <CTAZone>
           <button
-            onClick={() => full && !verifying && handleVerify(code.join(''))}
-            disabled={!full || verifying}
+            type="submit"
+            form="email-code-form"
+            disabled={!validCode || verifying}
             className={`w-full rounded-[14px] py-[16px] text-[15px] font-semibold transition-all ${
-              full
+              validCode
                 ? 'bg-text-primary text-white'
                 : 'cursor-default bg-bg-secondary text-text-dim'
             }`}
