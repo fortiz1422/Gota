@@ -10,6 +10,7 @@ import {
 describe('counterparty profile API contract', () => {
   it('accepts canonical categories and rejects arbitrary or client ownership fields', () => {
     expect(ProfileCreateSchema.safeParse({ display_name: 'Belmar', default_category: 'Supermercado' }).success).toBe(true)
+    expect(ProfileCreateSchema.safeParse({ display_name: 'Rotisería', default_category: 'Almuerzos de oficina' }).success).toBe(true)
     expect(ProfileCreateSchema.safeParse({ display_name: 'Belmar', default_category: 'Compras' }).success).toBe(false)
     expect(ProfileCreateSchema.safeParse({ display_name: 'Belmar', user_id: 'another-user' }).success).toBe(false)
     expect(ProfilePatchSchema.safeParse({}).success).toBe(false)

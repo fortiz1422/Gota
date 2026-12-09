@@ -10,7 +10,7 @@ create table if not exists public.counterparty_profiles (
     'Auto/Combustible', 'Auto/Mantenimiento', 'Transporte', 'Salud', 'Farmacia',
     'Educación', 'Ropa e Indumentaria', 'Cuidado Personal', 'Suscripciones',
     'Regalos', 'Transferencias Familiares', 'Entretenimiento', 'Vacaciones',
-    'Mascotas', 'Hijos', 'Cargos Bancarios', 'Otros', 'Pago de Tarjetas'
+    'Mascotas', 'Hijos', 'Cargos Bancarios', 'Otros', 'Almuerzos de oficina', 'Pago de Tarjetas'
   )),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),

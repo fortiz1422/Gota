@@ -12,7 +12,7 @@ Cada ítem: ID, título, por qué, criterio de listo (testeable).
 ## En curso
 | ID | Título | Por qué | Criterio de listo |
 |---|---|---|---|
-| (vacío) | | | |
+| CAT-01 | Almuerzos de oficina | Separar almuerzos laborales de delivery del hogar. | Categoría disponible en carga, filtros, reportes y alias; sin reclasificar movimientos ni crear reglas automáticas. |
 
 ## Ideas
 No se ejecutan hasta que Facundo las pase a Aprobado. Orden recomendado en la columna Orden (no es dependencia técnica lineal).

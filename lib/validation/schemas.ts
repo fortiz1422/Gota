@@ -26,6 +26,7 @@ export const CATEGORIES = [
   'Hijos',
   'Cargos Bancarios',
   'Otros',
+  'Almuerzos de oficina',
   'Pago de Tarjetas',
 ] as const
 
