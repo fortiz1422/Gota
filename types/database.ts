@@ -1351,6 +1351,7 @@ export type Category =
   | 'Mascotas'
   | 'Hijos'
   | 'Otros'
+  | 'Almuerzos de oficina'
   | 'Pago de Tarjetas'
 
 // ============================================

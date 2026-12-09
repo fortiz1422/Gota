@@ -22,6 +22,7 @@ import {
   Users,
   Tag,
   CreditCard,
+  Briefcase,
   Television,
   AirplaneTilt,
   PawPrint,
@@ -72,6 +73,7 @@ const CATEGORY_MAP: Record<string, { icon: Icon } & CategoryColors> = {
   'Mascotas':                  { icon: PawPrint,        color: '#AD6F0D', colorSoft: 'rgba(173,111,13,0.10)' },
   'Hijos':                     { icon: Baby,            color: '#2178A8', colorSoft: 'rgba(33,120,168,0.10)' },
   'Otros':                     { icon: Tag,             color: '#4A6070', colorSoft: 'rgba(74,96,112,0.10)' },
+  'Almuerzos de oficina':      { icon: Briefcase,       color: '#2D8B5A', colorSoft: 'rgba(45,139,90,0.10)' },
   'Pago de Tarjetas':          { icon: CreditCard,      color: '#A61E1E', colorSoft: 'rgba(166,30,30,0.10)' },
 }
 
