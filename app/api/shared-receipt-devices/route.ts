@@ -20,7 +20,20 @@ async function authenticatedUserId(): Promise<string | null> {
 export async function GET() {
   try {
     const handlers = createDeviceHandlers(createSupabaseShortcutDeviceStore(createAdminClient()))
-    return toResponse(await handlers.list(await authenticatedUserId()))
+    const userId = await authenticatedUserId()
+    const result = await handlers.list(userId)
+    if (!userId || result.status !== 200) return toResponse(result)
+    // Separate and tolerant: listing and revoking must work even before the migration runs.
+    const { data } = await createAdminClient()
+      .from('device_access_tokens')
+      .select('id,default_account_id')
+      .eq('user_id', userId)
+    const defaults = new Map((data ?? []).map((row) => [row.id, row.default_account_id]))
+    const { devices } = result.body as { devices: { id: string }[] }
+    return toResponse({
+      ...result,
+      body: { devices: devices.map((device) => ({ ...device, default_account_id: defaults.get(device.id) ?? null })) },
+    })
   } catch {
     return NextResponse.json({ error: 'device_list_failed' }, { status: 500, headers: noStoreHeaders })
   }

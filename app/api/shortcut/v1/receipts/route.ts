@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { after, NextResponse } from 'next/server'
+import { autoConfirmShortcutReceipt } from '@/lib/shared-receipts/auto-confirm-server'
 import { preanalyzeReceivedReceipt } from '@/lib/shared-receipts/preanalyze'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createReceiptIngestHandler, type ReceiptUpload } from '@/lib/shortcut-receipts/ingest'
@@ -13,6 +14,8 @@ export const runtime = 'nodejs'
 export const maxDuration = 60
 
 const BUCKET = 'shared-receipts-private'
+// Below maxDuration, so the Shortcut always gets an answer.
+const SUMMARY_TIMEOUT_MS = 45_000
 const noStoreHeaders = { 'Cache-Control': 'no-store', Pragma: 'no-cache' }
 
 export async function POST(request: Request) {
@@ -117,10 +120,28 @@ export async function POST(request: Request) {
     if (result.status === 201 && typeof body.receipt_id === 'string') {
       const receiptId = body.receipt_id
       const ownerId = authorization.device.userId
-      after(async () => {
+      const deviceId = authorization.device.id
+      const analyze = async () => {
         try { await preanalyzeReceivedReceipt(ownerId, receiptId) }
         catch { /* Ingest remains durable; the inbox exposes preparation failures. */ }
-      })
+      }
+      // Only the caller that asks to see the outcome can create an expense.
+      if (new URL(request.url).searchParams.get('respond') === 'summary') {
+        const summary = analyze().then(() => autoConfirmShortcutReceipt(ownerId, deviceId, receiptId))
+        after(async () => { await summary.catch(() => undefined) })
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), SUMMARY_TIMEOUT_MS) })
+        const outcome = await Promise.race([summary.catch(() => null), timeout])
+        clearTimeout(timer)
+        return NextResponse.json(
+          {
+            ...(result.body as object),
+            ...(outcome ?? { message: 'Comprobante recibido. Revisá en Gota si quedó cargado.' }),
+          },
+          { status: result.status, headers: result.headers },
+        )
+      }
+      after(analyze)
     }
     return NextResponse.json(result.body, {
       status: result.status,

@@ -38,6 +38,7 @@ export interface SharedReceiptDevice {
   expires_at?: string | null
   revoked_at?: string | null
   last_used_at?: string | null
+  default_account_id?: string | null
 }
 
 export function buildSharedReceiptDeviceCreatePayload(name: string): { label: string } {
@@ -135,6 +136,7 @@ function normalizeDevice(value: unknown): SharedReceiptDevice | null {
     created_at: createdAt,
     ...(typeof raw.expires_at === 'string' ? { expires_at: raw.expires_at } : {}),
     ...(typeof raw.revoked_at === 'string' ? { revoked_at: raw.revoked_at } : {}),
+    ...(typeof raw.default_account_id === 'string' ? { default_account_id: raw.default_account_id } : {}),
     ...(typeof raw.last_used_at === 'string'
       ? { last_used_at: raw.last_used_at }
       : typeof raw.last_seen_at === 'string' ? { last_used_at: raw.last_seen_at } : {}),

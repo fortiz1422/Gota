@@ -13,6 +13,7 @@ import {
   normalizeDevicesResponse,
   type SharedReceiptDevice,
 } from '@/lib/shared-receipts-ui'
+import { DeviceDefaultAccount } from './DeviceDefaultAccount'
 
 function formatDate(value?: string | null): string {
   if (!value) return 'Sin fecha informada'
@@ -204,13 +205,14 @@ export function SharedReceiptDevicesPanel({ compact = false }: { compact?: boole
           ) : (
             <ul className="divide-y divide-border-subtle overflow-hidden rounded-card border border-border-strong bg-bg-primary">
               {devices.map((device) => (
-                <li key={device.id} className="flex min-h-20 items-center gap-3 px-4 py-3">
+                <li key={device.id} className="flex min-h-20 flex-wrap items-center gap-3 px-4 py-3">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><DeviceMobile size={17} /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold text-text-primary">{device.name}</span>
                     <span className="mt-0.5 block text-xs leading-5 text-text-tertiary">Creado {formatDate(device.created_at)} · vence {formatDate(device.expires_at)}</span>
                   </span>
                   <button type="button" onClick={(event) => setConfirmation({ kind: 'revoke', device, trigger: event.currentTarget })} disabled={actingId === device.id} aria-label={`Revocar ${device.name}`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-danger disabled:opacity-40"><Trash size={17} /></button>
+                  <DeviceDefaultAccount deviceId={device.id} initialAccountId={device.default_account_id ?? null} />
                 </li>
               ))}
             </ul>

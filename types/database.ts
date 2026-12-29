@@ -65,6 +65,7 @@ export type Database = {
       }
       device_access_tokens: {
         Row: {
+          default_account_id: string | null
           id: string
           user_id: string
           label: string
@@ -78,6 +79,7 @@ export type Database = {
           revoked_reason: string | null
         }
         Insert: {
+          default_account_id?: string | null
           id?: string
           user_id: string
           label: string
@@ -91,6 +93,7 @@ export type Database = {
           revoked_reason?: string | null
         }
         Update: {
+          default_account_id?: string | null
           label?: string
           token_prefix?: string | null
           scopes?: string[]
@@ -103,6 +106,7 @@ export type Database = {
       }
       shared_receipts: {
         Row: {
+          auto_confirmed: boolean
           id: string
           user_id: string
           ingest_device_id: string | null
@@ -127,6 +131,7 @@ export type Database = {
           pending_merchant_memory: Json | null
         }
         Insert: {
+          auto_confirmed?: boolean
           id?: string
           user_id: string
           ingest_device_id?: string | null
@@ -151,6 +156,7 @@ export type Database = {
           pending_merchant_memory?: Json | null
         }
         Update: {
+          auto_confirmed?: boolean
           status?: 'received' | 'parsing' | 'needs_review' | 'parse_failed' | 'confirmed' | 'dismissed' | 'expired'
           source_app_hint?: string | null
           storage_path?: string | null
