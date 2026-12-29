@@ -20,7 +20,7 @@
       "order": 1,
       "action": "If",
       "condition": "Shortcut Input has no value",
-      "then": ["Take Screenshot", "Extract Text from Image", "If text contains neither Pagaste nor MODO: Show Alert: Esto no parece un comprobante de MODO, Stop This Shortcut"],
+      "then": ["Take Screenshot", "Extract Text from Image", "If text contains none of Desde la cuenta, Transferiste, Pagaste, MODO: Show Alert: Esto no parece un comprobante de MODO, Stop This Shortcut"],
       "otherwise": ["Use Shortcut Input"]
     },
     {

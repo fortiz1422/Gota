@@ -10,7 +10,7 @@ Esta guía define el paquete publicable del Shortcut **Compartir con Gota**. El 
 - Si se revoca el dispositivo en Gota, hay que crear una credencial nueva e importar/editar el Shortcut con el token nuevo.
 - Con `?respond=summary`, Gota analiza antes de responder y **crea el gasto sin revisión** si no hay dudas: alias exacto con categoría (o regla verificada), monto, moneda, fecha de los últimos 7 días, cuenta o tarjeta identificada y ningún pago parecido. Si no, queda en la bandeja. Se apaga con `SHORTCUT_AUTO_CONFIRM_ENABLED=false`.
 - Sin ese parámetro el comportamiento es el anterior: nada se crea sin confirmación.
-- La cuenta por defecto se elige en Ajustes → Conexiones → Dispositivos.
+- La cuenta sale del comprobante. La cuenta por defecto (Ajustes → Conexiones → Dispositivos) es opcional y solo se usa si el comprobante no nombra ninguna.
 - Requiere la migración `supabase/migrations/20261229130000_shortcut_auto_confirm.sql`. Sin ella todo queda en la bandeja.
 
 ## Construcción exacta en iOS
@@ -29,7 +29,7 @@ Agregar estas acciones, en este orden:
 1. **Si** `Entrada del atajo` **no tiene ningún valor**:
    - **Tomar captura de pantalla**.
    - **Extraer texto de la imagen** de la captura.
-   - **Si** el texto no contiene `Pagaste` ni `MODO`: **Mostrar alerta** `Esto no parece un comprobante de MODO.` y **Detener este atajo**.
+   - **Si** el texto no contiene `Desde la cuenta`, `Transferiste`, `Pagaste` ni `MODO`: **Mostrar alerta** `Esto no parece un comprobante de MODO.` y **Detener este atajo**.
    - **De lo contrario** (hay entrada): usar `Entrada del atajo`.
 2. **Obtener elemento de la lista** del resultado del bloque **Si**: `Primer elemento`.
 3. **Obtener detalles de imágenes**: obtener `Tipo de archivo` del primer elemento.
