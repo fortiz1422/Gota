@@ -1,6 +1,6 @@
 import { generateText, type ModelMessage } from 'ai'
 
-export const AI_MODEL = 'google/gemini-3.5-flash-lite'
+export const AI_MODEL = 'google/gemini-2.5-flash-lite'
 
 interface GenerateRequest {
   contents: Array<{
