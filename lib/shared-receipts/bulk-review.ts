@@ -125,10 +125,11 @@ export function createBulkDraft(
   const card =
     lastFourMatches.length === 1
       ? lastFourMatches[0]
-      : evidence?.card_last_four
+      : lastFourMatches.length
         ? null
         : matchReceiptCard(
-            cards,
+            // Digits that match no card can only belong to one saved without digits.
+            evidence?.card_last_four ? cards.filter((c) => !c.last_four) : cards,
             evidence?.card_brand ?? null,
             evidence?.card_issuer ?? null
           )
