@@ -20,12 +20,13 @@
       "order": 1,
       "action": "If",
       "condition": "Shortcut Input has no value",
-      "then": ["Show Alert: No hay una imagen", "Stop This Shortcut"]
+      "then": ["Take Screenshot", "Extract Text from Image", "If text contains neither Pagaste nor MODO: Show Alert: Esto no parece un comprobante de MODO, Stop This Shortcut"],
+      "otherwise": ["Use Shortcut Input"]
     },
     {
       "order": 2,
       "action": "Get Item from List",
-      "input": "Shortcut Input",
+      "input": "If Result",
       "item": "First Item"
     },
     {
@@ -48,7 +49,7 @@
     {
       "order": 6,
       "action": "Get Contents of URL",
-      "url": "https://<dominio-de-gota>/api/shortcut/v1/receipts",
+      "url": "https://<dominio-de-gota>/api/shortcut/v1/receipts?respond=summary",
       "method": "POST",
       "headers": {
         "Authorization": "Bearer {{import_question.receipt_import_token}}"
@@ -78,7 +79,7 @@
       "order": 9,
       "action": "If branches",
       "branches": {
-        "accepted": "Show Notification: Comprobante recibido. Abrí Gota para revisarlo.",
+        "accepted": "Show Notification: {{response.message}}",
         "duplicate": "Show Notification: Ese comprobante ya había sido recibido. Abrí Gota para revisarlo.",
         "unauthorized_or_401": "Show Alert: Token inválido o vencido. Creá uno nuevo en Ajustes → Conexiones → Dispositivos.",
         "too_large_or_413": "Show Alert: La imagen supera el límite permitido. Recortala o reducí su tamaño e intentá de nuevo.",

@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { CaretRight, Receipt } from '@phosphor-icons/react'
 import { SHARED_RECEIPT_ROUTES, normalizeReceiptsResponse, type SharedReceiptSummary } from '@/lib/shared-receipts-ui'
+import { sharedReceiptExpiryPresentation } from '@/lib/shared-receipts/expiry'
 
 export function SharedReceiptsInboxCard({ alwaysShow = false }: { alwaysShow?: boolean }) {
   const [receipts, setReceipts] = useState<SharedReceiptSummary[]>([])
@@ -28,6 +29,8 @@ export function SharedReceiptsInboxCard({ alwaysShow = false }: { alwaysShow?: b
 
   if (!alwaysShow && !loading && (failed || receipts.length === 0)) return null
   const first = receipts[0]
+  const nextExpiry = receipts.flatMap((receipt) => receipt.expires_at ? [receipt.expires_at] : []).sort()[0]
+  const expiry = nextExpiry ? sharedReceiptExpiryPresentation(nextExpiry) : null
 
   return (
     <section className="rounded-card border border-primary/20 bg-primary/8 p-4" aria-busy={loading}>
@@ -39,8 +42,13 @@ export function SharedReceiptsInboxCard({ alwaysShow = false }: { alwaysShow?: b
             {loading ? 'Buscando comprobantes…' : failed ? 'No pudimos cargar la bandeja' : receipts.length === 0 ? 'Bandeja al día' : `${receipts.length} ${receipts.length === 1 ? 'comprobante pendiente' : 'comprobantes pendientes'}`}
           </h2>
           <p className="mt-1 text-xs leading-5 text-text-secondary">
-            {failed ? 'Reintentá sin perder ningún dato.' : receipts.length === 0 ? 'Los envíos desde tu iPhone aparecerán acá.' : 'Revisá la propuesta antes de confirmar. Nada cambia tus finanzas automáticamente.'}
+            {failed ? 'Reintentá sin perder ningún dato.' : receipts.length === 0 ? 'Los envíos desde tu iPhone aparecerán acá.' : 'Revisá la propuesta antes de confirmar.'}
           </p>
+          {!loading && !failed && expiry?.label ? (
+            <p className={`mt-1 text-xs font-semibold ${expiry.urgent ? 'text-danger' : 'text-text-secondary'}`}>
+              {receipts.length > 1 ? `El más antiguo: ${expiry.label.toLowerCase()}` : expiry.label}
+            </p>
+          ) : null}
         </div>
       </div>
       {!loading && failed && <button type="button" onClick={() => void load()} className="mt-3 text-sm font-semibold text-primary">Reintentar</button>}
