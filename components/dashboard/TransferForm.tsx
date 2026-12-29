@@ -58,6 +58,8 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
   const warnedAtRef = useRef(0)
   const actionRef = useRef<HTMLButtonElement>(null)
   const anchorRef = useRef<number | null>(null)
+  const latestAmountRef = useRef('')
+  const quoteLockedRef = useRef(false)
   const warningId = useId()
   const sameCurrency = currencyFrom === currencyTo
 
@@ -68,21 +70,23 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data?.venta) return
+        // A late quote never goes over a hand-typed rate or destination, nor changes
+        // a transfer being checked, warned about or saved: what is seen is what saves.
+        if (quoteLockedRef.current || savingRef.current) return
         const rate = data.venta
+        // The amount on screen now, not the one there when the quote was requested.
+        const amount = Number(latestAmountRef.current)
         setExchangeRate(String(rate))
-        if (amountFrom && Number(amountFrom) > 0)
+        if (amount > 0)
           setAmountTo(
-            (currencyFrom === 'ARS'
-              ? Number(amountFrom) / rate
-              : Number(amountFrom) * rate
-            ).toFixed(2)
+            (currencyFrom === 'ARS' ? amount / rate : amount * rate).toFixed(2)
           )
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [sameCurrency, currencyFrom, currencyTo]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sameCurrency, currencyFrom, currencyTo])
 
   /** A pending check answers for what was on screen at the tap: any edit or close voids it. */
   const cancelCheck = () => {
@@ -119,6 +123,7 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
   const updateAmountFrom = (display: string) => {
     const raw = normalizeMonetaryInput(display, amountFrom)
     discardWarning()
+    latestAmountRef.current = raw
     setAmountFrom(raw)
     if (sameCurrency) setAmountTo(raw)
     else if (exchangeRate && Number(raw) > 0 && Number(exchangeRate) > 0)
@@ -132,6 +137,7 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
   const updateAmountTo = (display: string) => {
     const raw = normalizeMonetaryInput(display, amountTo)
     cancelCheck()
+    quoteLockedRef.current = true
     setAmountTo(raw)
     if (!sameCurrency && amountFrom && raw) {
       const rate = Number(amountFrom) / Number(raw)
@@ -141,6 +147,7 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
   const updateRate = (display: string) => {
     const raw = normalizeMonetaryInput(display, exchangeRate)
     cancelCheck()
+    quoteLockedRef.current = true
     setExchangeRate(raw)
     if (!sameCurrency && amountFrom && Number(raw) > 0)
       setAmountTo((Number(amountFrom) / Number(raw)).toFixed(2))
@@ -152,6 +159,7 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
     const other = side === 'from' ? currencyTo : currencyFrom
     setAmountTo(value === other ? amountFrom : '')
     setExchangeRate('')
+    quoteLockedRef.current = false
   }
 
   async function handleSave(confirmed = false) {
@@ -166,6 +174,7 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
       return setError('Ingresá el monto de destino')
     if (!date) return setError('Ingresá la fecha')
     setError(null)
+    quoteLockedRef.current = true
     if (!confirmed) {
       const check = {}
       checkRef.current = check
