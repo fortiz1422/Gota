@@ -25,6 +25,9 @@ export async function proxy(request: NextRequest) {
     pathname === '/robots.txt' ||
     pathname === '/sitemap.xml'
 
+  // Temporary, never merged: synthetic AI probe on preview deployments.
+  if (process.env.VERCEL_ENV === 'preview' && pathname === '/api/ai-probe') return NextResponse.next()
+
   // Public product pages work without auth and never refresh a personal session.
   if (isPublicPath) return NextResponse.next()
 
