@@ -18,6 +18,12 @@ import {
   findShortBalance,
   formatBalanceForWarning,
 } from '@/lib/transfer-balance-warning'
+import {
+  editTransferAmounts,
+  transferDestination,
+  type TransferAmounts,
+  type TransferField,
+} from '@/lib/transfer-exchange'
 import type { Account } from '@/types/database'
 
 interface Props {
@@ -59,7 +65,8 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
   const actionRef = useRef<HTMLButtonElement>(null)
   const anchorRef = useRef<number | null>(null)
   const latestAmountRef = useRef('')
-  const quoteLockedRef = useRef(false)
+  const typedRef = useRef<TransferAmounts['typed']>(null)
+  const warningRef = useRef(false)
   const warningId = useId()
   const sameCurrency = currencyFrom === currencyTo
 
@@ -72,15 +79,19 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
         if (cancelled || !data?.venta) return
         // A late quote never goes over a hand-typed rate or destination, nor changes
         // a transfer being checked, warned about or saved: what is seen is what saves.
-        if (quoteLockedRef.current || savingRef.current) return
+        if (
+          typedRef.current ||
+          warningRef.current ||
+          checkRef.current ||
+          savingRef.current
+        )
+          return
         const rate = data.venta
         // The amount on screen now, not the one there when the quote was requested.
         const amount = Number(latestAmountRef.current)
         setExchangeRate(String(rate))
         if (amount > 0)
-          setAmountTo(
-            (currencyFrom === 'ARS' ? amount / rate : amount * rate).toFixed(2)
-          )
+          setAmountTo(transferDestination(amount, rate, currencyFrom))
       })
       .catch(() => {})
     return () => {
@@ -96,6 +107,7 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
   /** Amount, origin, currency or date changed: the warning no longer describes this transfer. */
   const discardWarning = () => {
     cancelCheck()
+    warningRef.current = false
     setShortBalance(null)
   }
   const close = () => {
@@ -120,37 +132,40 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
     button?.focus()
   }, [shortBalance])
 
+  const editAmounts = (field: TransferField, value: string) => {
+    const next = editTransferAmounts(
+      {
+        amountFrom,
+        amountTo,
+        rate: exchangeRate,
+        typed: typedRef.current,
+        impliedRate: null,
+      },
+      field,
+      value,
+      currencyFrom,
+      currencyTo
+    )
+    typedRef.current = next.typed
+    setAmountFrom(next.amountFrom)
+    setAmountTo(next.amountTo)
+    setExchangeRate(next.rate)
+  }
   const updateAmountFrom = (display: string) => {
     const raw = normalizeMonetaryInput(display, amountFrom)
     discardWarning()
     latestAmountRef.current = raw
-    setAmountFrom(raw)
-    if (sameCurrency) setAmountTo(raw)
-    else if (exchangeRate && Number(raw) > 0 && Number(exchangeRate) > 0)
-      setAmountTo(
-        (currencyFrom === 'ARS'
-          ? Number(raw) / Number(exchangeRate)
-          : Number(raw) * Number(exchangeRate)
-        ).toFixed(2)
-      )
+    editAmounts('amountFrom', raw)
   }
   const updateAmountTo = (display: string) => {
     const raw = normalizeMonetaryInput(display, amountTo)
     cancelCheck()
-    quoteLockedRef.current = true
-    setAmountTo(raw)
-    if (!sameCurrency && amountFrom && raw) {
-      const rate = Number(amountFrom) / Number(raw)
-      if (rate > 0) setExchangeRate(rate.toFixed(2))
-    }
+    editAmounts('amountTo', raw)
   }
   const updateRate = (display: string) => {
     const raw = normalizeMonetaryInput(display, exchangeRate)
     cancelCheck()
-    quoteLockedRef.current = true
-    setExchangeRate(raw)
-    if (!sameCurrency && amountFrom && Number(raw) > 0)
-      setAmountTo((Number(amountFrom) / Number(raw)).toFixed(2))
+    editAmounts('rate', raw)
   }
   const changeCurrency = (side: 'from' | 'to', value: Currency) => {
     discardWarning()
@@ -159,7 +174,7 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
     const other = side === 'from' ? currencyTo : currencyFrom
     setAmountTo(value === other ? amountFrom : '')
     setExchangeRate('')
-    quoteLockedRef.current = false
+    typedRef.current = null
   }
 
   async function handleSave(confirmed = false) {
@@ -174,7 +189,6 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
       return setError('Ingresá el monto de destino')
     if (!date) return setError('Ingresá la fecha')
     setError(null)
-    quoteLockedRef.current = true
     if (!confirmed) {
       const check = {}
       checkRef.current = check
@@ -193,6 +207,7 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
           ? scroller.scrollHeight - scroller.scrollTop
           : null
         warnedAtRef.current = Date.now()
+        warningRef.current = true
         setShortBalance(balance)
         return
       }
@@ -240,6 +255,7 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
     void handleSave(true)
   }
   const correctAmount = () => {
+    warningRef.current = false
     setShortBalance(null)
     amountFromRef.current?.focus()
   }

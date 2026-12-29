@@ -12,6 +12,12 @@ import {
   formatMonetaryInput,
   normalizeMonetaryInput,
 } from '@/lib/mobile-income-transfer-surfaces'
+import {
+  editTransferAmounts,
+  impliedTransferRate,
+  type TransferAmounts,
+  type TransferField,
+} from '@/lib/transfer-exchange'
 import type { Account, Transfer } from '@/types/database'
 
 interface Props {
@@ -50,32 +56,37 @@ export function TransferEditSheet({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const sameCurrency = currencyFrom === currencyTo
+  const followRef = useRef<Pick<TransferAmounts, 'typed' | 'impliedRate'>>({
+    typed: null,
+    impliedRate: impliedTransferRate(transfer),
+  })
 
-  const updateFrom = (display: string) => {
-    const raw = normalizeMonetaryInput(display, amountFrom)
-    setAmountFrom(raw)
-    if (sameCurrency) setAmountTo(raw)
+  const editAmounts = (field: TransferField, value: string) => {
+    const next = editTransferAmounts(
+      { amountFrom, amountTo, rate: exchangeRate, ...followRef.current },
+      field,
+      value,
+      currencyFrom,
+      currencyTo
+    )
+    followRef.current = { typed: next.typed, impliedRate: next.impliedRate }
+    setAmountFrom(next.amountFrom)
+    setAmountTo(next.amountTo)
+    setExchangeRate(next.rate)
   }
-  const updateTo = (display: string) => {
-    const raw = normalizeMonetaryInput(display, amountTo)
-    setAmountTo(raw)
-    if (!sameCurrency && amountFrom && raw) {
-      const rate = Number(amountFrom) / Number(raw)
-      if (rate > 0) setExchangeRate(rate.toFixed(2))
-    }
-  }
-  const updateRate = (display: string) => {
-    const raw = normalizeMonetaryInput(display, exchangeRate)
-    setExchangeRate(raw)
-    if (!sameCurrency && amountFrom && Number(raw) > 0)
-      setAmountTo((Number(amountFrom) / Number(raw)).toFixed(2))
-  }
+  const updateFrom = (display: string) =>
+    editAmounts('amountFrom', normalizeMonetaryInput(display, amountFrom))
+  const updateTo = (display: string) =>
+    editAmounts('amountTo', normalizeMonetaryInput(display, amountTo))
+  const updateRate = (display: string) =>
+    editAmounts('rate', normalizeMonetaryInput(display, exchangeRate))
   const changeCurrency = (side: 'from' | 'to', value: Currency) => {
     if (side === 'from') setCurrencyFrom(value)
     else setCurrencyTo(value)
     const other = side === 'from' ? currencyTo : currencyFrom
     setAmountTo(value === other ? amountFrom : '')
     setExchangeRate('')
+    followRef.current = { typed: null, impliedRate: null }
   }
 
   async function handleSave() {
