@@ -8,21 +8,9 @@ import type { Currency } from '@/types/database'
 import { readCorrections } from '@/lib/reconciliation/repository'
 import { liveLedgerExclusiveEnd } from '@/lib/live-ledger-date'
 import { readCompleteLedger } from '@/lib/server/read-complete-ledger'
+import { getBalanceForAccount } from '@/lib/sufficient-funds'
 
-export function getBalanceForAccount(
-  breakdown: LiveBreakdownRow[],
-  accountId: string
-): number | null {
-  return breakdown.find((account) => account.id === accountId)?.saldo ?? null
-}
-
-export function hasSufficientFunds(
-  availableBalance: number,
-  requestedAmount: number,
-  epsilon = 0.01
-): boolean {
-  return requestedAmount <= availableBalance + epsilon
-}
+export { getBalanceForAccount, hasSufficientFunds } from '@/lib/sufficient-funds'
 
 export async function getCurrentBalanceBreakdown(params: {
   supabase: Awaited<ReturnType<typeof createClient>>
