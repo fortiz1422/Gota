@@ -4,11 +4,14 @@ Esta guía define el paquete publicable del Shortcut **Compartir con Gota**. El 
 
 ## Alcance y seguridad
 
-- El Shortcut recibe únicamente **Imágenes** desde la **Hoja para compartir**.
+- El Shortcut recibe **Imágenes** desde la **Hoja para compartir**. Sin imagen (botón de acción) saca una captura de pantalla.
 - La credencial se crea en Gota, se muestra una sola vez y se pega en una **Pregunta de importación** de Apple Shortcuts llamada `Token de importación`.
 - El token no debe incluirse en este repositorio, en capturas, en el nombre del Shortcut ni en una URL.
 - Si se revoca el dispositivo en Gota, hay que crear una credencial nueva e importar/editar el Shortcut con el token nuevo.
-- El Shortcut solo sube el comprobante. Gota no crea movimientos hasta que el usuario analiza, revisa y confirma la propuesta en la app.
+- Con `?respond=summary`, Gota analiza antes de responder y **crea el gasto sin revisión** si no hay dudas: alias exacto con categoría (o regla verificada), monto, moneda, fecha de los últimos 7 días, cuenta o tarjeta identificada y ningún pago parecido. Si no, queda en la bandeja. Se apaga con `SHORTCUT_AUTO_CONFIRM_ENABLED=false`.
+- Sin ese parámetro el comportamiento es el anterior: nada se crea sin confirmación.
+- La cuenta por defecto se elige en Ajustes → Conexiones → Dispositivos.
+- Requiere la migración `supabase/migrations/20261229130000_shortcut_auto_confirm.sql`. Sin ella todo queda en la bandeja.
 
 ## Construcción exacta en iOS
 
@@ -24,9 +27,11 @@ Configurar los detalles del Shortcut:
 Agregar estas acciones, en este orden:
 
 1. **Si** `Entrada del atajo` **no tiene ningún valor**:
-   - **Mostrar alerta**: título `No hay una imagen`; mensaje `Compartí una foto o captura del comprobante.`
-   - **Detener este atajo**.
-2. **Obtener elemento de la lista** de `Entrada del atajo`: `Primer elemento`.
+   - **Tomar captura de pantalla**.
+   - **Extraer texto de la imagen** de la captura.
+   - **Si** el texto no contiene `Pagaste` ni `MODO`: **Mostrar alerta** `Esto no parece un comprobante de MODO.` y **Detener este atajo**.
+   - **De lo contrario** (hay entrada): usar `Entrada del atajo`.
+2. **Obtener elemento de la lista** del resultado del bloque **Si**: `Primer elemento`.
 3. **Obtener detalles de imágenes**: obtener `Tipo de archivo` del primer elemento.
 4. **Si** el tipo no comienza con `image/`:
    - **Mostrar alerta**: título `Formato no compatible`; mensaje `Compartir con Gota solo acepta imágenes.`
@@ -36,7 +41,7 @@ Agregar estas acciones, en este orden:
    - Formato: `JPEG`.
    - Preservar metadatos: desactivado.
 6. **Obtener contenido de URL**:
-   - URL: `https://<dominio-de-gota>/api/shortcut/v1/receipts` (el publicador reemplaza solo el origen por el dominio HTTPS de producción).
+   - URL: `https://<dominio-de-gota>/api/shortcut/v1/receipts?respond=summary` (el publicador reemplaza solo el origen por el dominio HTTPS de producción).
    - Método: `POST`.
    - Headers:
      - `Authorization`: `Bearer ` seguido de la variable de la **Pregunta de importación** `Token de importación`.
@@ -45,14 +50,14 @@ Agregar estas acciones, en este orden:
 7. **Obtener diccionario de la entrada** usando la respuesta de la acción anterior.
 8. **Obtener valor del diccionario** para la clave `status`.
 9. Resolver la respuesta con acciones **Si**:
-   - Si `status` es `accepted`: **Mostrar notificación** `Comprobante recibido. Abrí Gota para revisarlo.`
+   - Si `status` es `accepted`: **Mostrar notificación** con el valor de `message` de la respuesta.
    - Si `status` es `duplicate`: **Mostrar notificación** `Ese comprobante ya había sido recibido. Abrí Gota para revisarlo.`
    - Si `status` es `unauthorized`, el valor de `error` es `unauthorized` o el código HTTP es `401`: **Mostrar alerta** `Token inválido o vencido. Creá uno nuevo en Ajustes → Conexiones → Dispositivos.`
    - Si `status` es `too_large`, el valor de `error` es `file_too_large` o el código HTTP es `413`: **Mostrar alerta** `La imagen supera el límite permitido. Recortala o reducí su tamaño e intentá de nuevo.`
    - Si el valor de `error` es `rate_limited` o el código HTTP es `429`: **Mostrar alerta** `Demasiados envíos, esperá unos minutos…`
    - En cualquier otro resultado: **Mostrar alerta** `No pudimos enviar el comprobante. Intentá de nuevo.`
 
-No agregar `Continuar en app`, creación de movimientos ni confirmación automática al Shortcut.
+No agregar `Continuar en app` ni crear movimientos desde el Shortcut: lo decide el backend. Para el botón de acción: Ajustes → Botón de acción → Atajo.
 
 > Nota de empaquetado: Apple firma los archivos `.shortcut` al compartirlos desde Shortcuts/iCloud. Este entorno Linux puede versionar y validar la receta, pero **no puede generar un `.shortcut` firmado e instalable**. El paquete final debe reconstruirse y publicarse desde un iPhone, iPad o Mac con Shortcuts.
 
@@ -83,7 +88,8 @@ El backend que implemente el upload debe devolver JSON aun en errores controlado
 - [ ] Probar token revocado y comprobar el mensaje de `401` (copy hacia Ajustes → Conexiones → Dispositivos).
 - [ ] Probar un archivo por encima del límite y comprobar el mensaje de `413`.
 - [ ] Superar el límite de envíos (20 en 10 min) y comprobar alerta de `429` / `rate_limited`.
-- [ ] Confirmar que ninguna prueba crea un movimiento sin revisión y confirmación en Gota.
+- [ ] Comprobar que un comercio sin alias queda en la bandeja y uno con alias se carga solo, una única vez.
+- [ ] Probar el botón de acción sobre una pantalla que no sea un comprobante: no debe enviarse nada.
 - [ ] Compartir el Shortcut desde un dispositivo Apple y publicar el enlace de iCloud.
 - [ ] Instalar desde el enlace en un segundo dispositivo y verificar que aparece la Pregunta de importación.
 - [ ] Configurar `NEXT_PUBLIC_IOS_SHORTCUT_INSTALL_URL` con el enlace final y generar un nuevo build; mientras esté ausente, la UI debe decir `Plantilla todavía no publicada`.

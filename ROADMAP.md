@@ -12,6 +12,7 @@ Cada ítem: ID, título, por qué, criterio de listo (testeable).
 ## En curso
 | ID | Título | Por qué | Criterio de listo |
 |---|---|---|---|
+| CAP-01 | Carga de comprobantes con el botón de acción | Compartir y aprobar a mano es tedioso y se olvida. Pedido por Facundo el 29/12/2026, con aprobación automática activada: excepción acotada a la regla Canon para comprobantes sin dudas enviados con `respond=summary`. | 1) Alias exacto, cuenta identificada y sin parecidos: crea un solo gasto. 2) Cualquier duda o error: bandeja. 3) Probado en iPhone real. |
 | CAT-01 | Almuerzos de oficina | Separar almuerzos laborales de delivery del hogar. | Categoría disponible en carga, filtros, reportes y alias; sin reclasificar movimientos ni crear reglas automáticas. |
 
 ## Ideas
