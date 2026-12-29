@@ -69,7 +69,7 @@ describe('autoConfirmReceipt', () => {
     ['unknown merchant', { resolveAlias: async () => null }, {}],
     ['similar alias only', { resolveAlias: async () => ({ ...match, match_type: 'suggestion' }) }, {}],
     ['no account', { defaultAccountId: async () => null }, {}],
-    ['another bank on the receipt', {}, { account_hint: 'Banco Nación' }],
+    ['an unknown bank on the receipt', {}, { account_hint: 'Banco Macro • Cuenta 1' }],
     ['unidentified card', {}, { payment_rail: 'unknown', card_brand: 'Visa' }],
     ['pending operation', {}, { operation_status: 'pending' }],
     ['unknown status', {}, { operation_status: 'unknown' }],
@@ -85,6 +85,33 @@ describe('autoConfirmReceipt', () => {
   ])('leaves it in the inbox: %s', async (_name, overrides, evidence) => {
     const { run, confirm } = setup(overrides, evidence)
     await expect(run()).resolves.toMatchObject({ outcome: 'needs_review', expense_id: null })
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  const accounts = [
+    { id: ACCOUNT, name: 'Banco Nación', type: 'bank', archived: false },
+    { id: '22222222-2222-4222-8222-222222222222', name: 'BBVA', type: 'bank', archived: false },
+    { id: '33333333-3333-4333-8333-333333333333', name: 'Mendel', type: 'digital', archived: false },
+    { id: '44444444-4444-4444-8444-444444444444', name: 'MercadoPago', type: 'digital', archived: false },
+  ] as never
+
+  it.each<[string, object, string]>([
+    ['Nación', { account_hint: 'Banco Nación • Cuenta 5964' }, ACCOUNT],
+    ['BBVA, not the default', { account_hint: 'BBVA • Cuenta 1234' }, '22222222-2222-4222-8222-222222222222'],
+    ['Mercado Pago', { account_hint: 'Mercado Pago • CA 4801' }, '44444444-4444-4444-8444-444444444444'],
+    ['a Mendel card', { payment_rail: 'credit_card', card_brand: 'Visa', card_issuer: 'MENDEL' }, '33333333-3333-4333-8333-333333333333'],
+  ])('takes the account named on the receipt: %s', async (_name, evidence, id) => {
+    const { run, confirm } = setup({ listAccounts: async () => accounts }, evidence)
+    await expect(run()).resolves.toMatchObject({ outcome: 'confirmed' })
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ account_id: id }))
+  })
+
+  it('does not turn an unmatched bank credit card into a debit', async () => {
+    const { run, confirm } = setup(
+      { listAccounts: async () => accounts },
+      { payment_rail: 'credit_card', card_brand: 'Visa', card_issuer: 'BBVA' }
+    )
+    await expect(run()).resolves.toMatchObject({ outcome: 'needs_review' })
     expect(confirm).not.toHaveBeenCalled()
   })
 

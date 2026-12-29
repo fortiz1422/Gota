@@ -41,24 +41,39 @@ function normalized(value: string | null | undefined): string {
     .trim()
 }
 
-/** Uses the remembered account only when nothing on the receipt points elsewhere. */
-export function applyDefaultAccount(
+const compact = (value: string | null | undefined) => normalized(value).replace(/\bbanco\b|\s/g, '')
+
+/** The one non-cash account named in the text, e.g. "Banco Nación • Cuenta 5964". */
+function namedAccount(accounts: Account[], text: string | null) {
+  const haystack = compact(text)
+  const found = accounts.filter((account) => {
+    const name = compact(account.name)
+    return !account.archived && account.type !== 'cash' && !!name && haystack.includes(name)
+  })
+  return found.length === 1 ? found[0] : null
+}
+
+/**
+ * What the receipt says wins: the source account it names, or an issuer that is an account
+ * without a matching card (Mendel). The remembered account is only for receipts that name nothing.
+ */
+export function resolveSourceAccount(
   payload: ReturnType<typeof createBulkDraft>['payload'],
   evidence: ReceiptProposal,
   accounts: Account[],
   defaultAccountId: string | null
 ) {
   const rail = evidence.payment_rail
-  if (payload.account_id || payload.payment_method === 'CREDIT') return payload
-  if (rail === 'cash' || rail === 'card' || evidence.card_brand) return payload
-  if (evidence.card_last_four && rail !== 'debit_card') return payload
-  const account = accounts.find(
-    (item) => item.id === defaultAccountId && !item.archived && item.type !== 'cash'
-  )
-  if (!account) return payload
-  const hint = normalized(evidence.account_hint)
-  const name = normalized(account.name)
-  if (hint && !hint.includes(name) && !name.includes(hint)) return payload
+  if (payload.account_id || payload.card_id || rail === 'cash') return payload
+  const usesCard = !!(evidence.card_brand || evidence.card_last_four || rail === 'card' || rail === 'credit_card')
+  const source = evidence.account_hint ?? evidence.card_issuer
+  let account = namedAccount(accounts, source)
+  if (!account && !source && !usesCard)
+    account = accounts.find(
+      (item) => item.id === defaultAccountId && !item.archived && item.type !== 'cash'
+    ) ?? null
+  // A bank also issues credit cards: only a wallet-like account can absorb an unmatched card.
+  if (!account || (usesCard && account.type !== 'digital' && rail !== 'debit_card')) return payload
   return {
     ...payload,
     account_id: account.id,
@@ -141,7 +156,7 @@ export async function autoConfirmReceipt(
       deps.defaultAccountId(),
     ])
     const draft = createBulkDraft({ ...receipt, alias_match: match }, accounts, cards)
-    const payload = applyDefaultAccount(draft.payload, evidence, accounts, defaultAccountId)
+    const payload = resolveSourceAccount(draft.payload, evidence, accounts, defaultAccountId)
     const reasons = bulkReviewBlockers(evidence, payload, draft.decisions, match)
     if (reasons.length) return review(evidence, reasons)
 
