@@ -105,7 +105,8 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
     []
   )
 
-  // «Corregir» takes the place of the save button, so a second tap does not confirm.
+  // Keeps the distance to the bottom: on screens that scroll, «Corregir» lands where the save
+  // button was. On taller ones the message does. Either way a second tap does not confirm.
   useLayoutEffect(() => {
     if (shortBalance === null) return
     const button = actionRef.current
