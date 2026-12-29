@@ -59,6 +59,24 @@ describe('autoConfirmReceipt', () => {
     )
   })
 
+  it('uses today when a completed receipt shows no date', async () => {
+    const { run, confirm } = setup({}, { occurred_at: null })
+    await expect(run()).resolves.toMatchObject({
+      message: 'Cargado: $4.100 en Kiosco (con fecha de hoy)',
+    })
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-12-29' }))
+  })
+
+  it('matches a card saved without digits by brand and bank', async () => {
+    const card = { id: '22222222-2222-4222-8222-222222222222', name: 'BNA MASTER', account_id: ACCOUNT, last_four: null, archived: false }
+    const { run, confirm } = setup(
+      { listCards: async () => [card as never] },
+      { payment_rail: 'credit_card', card_brand: 'Mastercard', card_issuer: 'Banco Nación', card_last_four: '3245' }
+    )
+    await run()
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ card_id: card.id }))
+  })
+
   it('copies the last want/need mark for the merchant', async () => {
     const { run, confirm } = setup({ lastIsWant: async () => true })
     await run()

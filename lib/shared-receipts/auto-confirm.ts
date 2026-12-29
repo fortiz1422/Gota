@@ -145,6 +145,9 @@ export async function autoConfirmReceipt(
     if (!receipt || receipt.status !== 'needs_review' || !parsed.success)
       return review(null, ['Todavía no se analizó'])
     evidence = parsed.data
+    // MODO's success screen shows no date: the capture is taken right after paying.
+    const assumedToday = !evidence.occurred_at && evidence.operation_status === 'completed'
+    if (assumedToday) evidence = { ...evidence, occurred_at: `${deps.today()}T12:00:00-03:00` }
     if (!options.enabled) return review(evidence, [])
 
     const match = evidence.merchant_or_counterparty
@@ -155,7 +158,11 @@ export async function autoConfirmReceipt(
       deps.listCards(),
       deps.defaultAccountId(),
     ])
-    const draft = createBulkDraft({ ...receipt, alias_match: match }, accounts, cards)
+    const draft = createBulkDraft(
+      { ...receipt, parsed_payload: evidence, alias_match: match },
+      accounts,
+      cards
+    )
     const payload = resolveSourceAccount(draft.payload, evidence, accounts, defaultAccountId)
     const reasons = bulkReviewBlockers(evidence, payload, draft.decisions, match)
     if (reasons.length) return review(evidence, reasons)
@@ -182,7 +189,7 @@ export async function autoConfirmReceipt(
       outcome: 'confirmed',
       reasons: [],
       expense_id: expenseId,
-      message: `Cargado: ${describe(evidence, match?.display_name)}`,
+      message: `Cargado: ${describe(evidence, match?.display_name)}${assumedToday ? ' (con fecha de hoy)' : ''}`,
     }
   } catch {
     return review(evidence, ['No pudimos completar la carga'])

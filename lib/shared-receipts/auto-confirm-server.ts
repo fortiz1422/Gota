@@ -4,6 +4,7 @@ import type { SharedReceiptSummary } from '@/lib/shared-receipts-ui'
 import type { Json } from '@/types/database'
 import { autoConfirmReceipt, type AutoConfirmResult } from './auto-confirm'
 import { receiptDuplicateAmounts } from './bulk-review'
+import { matchProfileName } from './profile-name-match'
 import { confirmSharedPurchase } from './operations'
 
 const BUCKET = 'shared-receipts-private'
@@ -39,7 +40,17 @@ export async function autoConfirmShortcutReceipt(
         if (error) throw error
         return data as SharedReceiptSummary | null
       },
-      resolveAlias: (merchant) => resolveSavedCounterparty(admin, userId, merchant),
+      async resolveAlias(merchant) {
+        const match = await resolveSavedCounterparty(admin, userId, merchant)
+        if (match?.match_type === 'exact') return match
+        const { data, error } = await admin
+          .from('counterparty_profiles')
+          .select('id,display_name,default_category')
+          .eq('user_id', userId)
+          .limit(500)
+        if (error) throw error
+        return matchProfileName(merchant, data ?? []) ?? match
+      },
       async listAccounts() {
         const { data, error } = await admin.from('accounts').select('*').eq('user_id', userId)
         if (error) throw error
