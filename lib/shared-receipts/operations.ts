@@ -98,7 +98,9 @@ export async function analyzeSharedReceipt(
     )
     await deps.saveProposal(userId, receiptId, proposal)
     return { status: 200, body: { proposal } }
-  } catch {
+  } catch (error) {
+    // Without this the provider error (retired model, key, quota) is lost.
+    console.error('receipt_analysis_failed', error instanceof Error ? error.message.slice(0, 300) : 'unknown')
     await deps.saveFailure(userId, receiptId, 'analysis_failed')
     return { status: 422, body: { error: 'Receipt could not be analyzed' } }
   }
