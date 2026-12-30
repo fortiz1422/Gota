@@ -7,6 +7,8 @@ import { receiptDuplicateAmounts } from './bulk-review'
 import { matchProfileName } from './profile-name-match'
 import { confirmSharedPurchase } from './operations'
 import { matchExpenseHistory } from './history-match'
+import { categoriesByUse } from './categories-by-use'
+import type { Category } from '@/lib/validation/schemas'
 
 const BUCKET = 'shared-receipts-private'
 
@@ -25,10 +27,11 @@ function todayInArgentina(): string {
 export async function autoConfirmShortcutReceipt(
   userId: string,
   deviceId: string,
-  receiptId: string
+  receiptId: string,
+  category?: Category
 ): Promise<AutoConfirmResult> {
   const admin = createAdminClient()
-  return autoConfirmReceipt(
+  const result = await autoConfirmReceipt(
     {
       today: todayInArgentina,
       async findReceipt() {
@@ -160,8 +163,20 @@ export async function autoConfirmShortcutReceipt(
         }
       },
     },
-    { enabled: isShortcutAutoConfirmEnabled(process.env.SHORTCUT_AUTO_CONFIRM_ENABLED) }
+    {
+      enabled: isShortcutAutoConfirmEnabled(process.env.SHORTCUT_AUTO_CONFIRM_ENABLED),
+      category,
+    }
   )
+  if (!result.ask_category) return result
+  // Best effort: without the past expenses the list still works, in its default order.
+  const { data } = await admin
+    .from('expenses')
+    .select('category')
+    .eq('user_id', userId)
+    .order('date', { ascending: false })
+    .limit(500)
+  return { ...result, categories: categoriesByUse(data ?? []) }
 }
 
 /** Best effort: a committed expense must not become an error because of cleanup. */

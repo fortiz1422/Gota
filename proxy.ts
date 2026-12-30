@@ -10,7 +10,8 @@ import type { NextRequest } from 'next/server'
 export function isDeviceSnapshotPath(pathname: string): boolean {
   return (
     pathname === '/api/device/v1/snapshot' ||
-    pathname === '/api/shortcut/v1/receipts'
+    pathname === '/api/shortcut/v1/receipts' ||
+    pathname === '/api/shortcut/v1/receipts/category'
   )
 }
 
