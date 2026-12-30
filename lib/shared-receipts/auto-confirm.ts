@@ -15,7 +15,12 @@ export interface AutoConfirmResult {
   reasons: string[]
   expense_id: string | null
   message: string
+  /** Set only when the category is the one thing missing: the Shortcut asks it. */
+  ask_category?: string
+  categories?: string[]
 }
+
+const CATEGORY_REASONS = ['Revisá categoría', 'Elegí categoría de compra']
 
 export interface AutoConfirmDeps {
   findReceipt: () => Promise<SharedReceiptSummary | null>
@@ -129,7 +134,7 @@ function ageInDays(date: string, today: string): number {
 /** Creates the expense only when every check passes; any doubt or failure leaves it in the inbox. */
 export async function autoConfirmReceipt(
   deps: AutoConfirmDeps,
-  options: { enabled: boolean }
+  options: { enabled: boolean; category?: ConfirmSharedPurchase['category'] }
 ): Promise<AutoConfirmResult> {
   let evidence: ReceiptProposal | null = null
   try {
@@ -163,9 +168,15 @@ export async function autoConfirmReceipt(
       accounts,
       cards
     )
-    const payload = resolveSourceAccount(draft.payload, evidence, accounts, defaultAccountId)
-    const reasons = bulkReviewBlockers(evidence, payload, draft.decisions, match)
-    if (reasons.length) return review(evidence, reasons)
+    let payload = resolveSourceAccount(draft.payload, evidence, accounts, defaultAccountId)
+    // A category picked by the person counts as reviewed.
+    if (options.category) payload = { ...payload, category: options.category }
+    const decisions = { ...draft.decisions, categoryReviewed: !!options.category }
+    const reasons = bulkReviewBlockers(evidence, payload, decisions, match)
+    const missingCategory = reasons.length === 1 && CATEGORY_REASONS.includes(reasons[0])
+    if (reasons.length && !missingCategory) return review(evidence, reasons)
+    // Keep checking with a placeholder: only ask when picking a category would be enough.
+    if (missingCategory) payload = { ...payload, category: 'Otros' }
 
     const age = ageInDays(payload.date, deps.today())
     if (age < 0 || age > AUTO_CONFIRM_MAX_AGE_DAYS) return review(evidence, ['Revisá la fecha'])
@@ -179,6 +190,11 @@ export async function autoConfirmReceipt(
       (await deps.hasSimilarExpense(ready.data))
     )
       return review(evidence, ['Posible duplicado'])
+    if (missingCategory)
+      return {
+        ...review(evidence, reasons),
+        ask_category: `${describe(evidence)}. ¿Qué categoría?`,
+      }
 
     const descriptions = [ready.data.description, match?.display_name].filter(
       (value): value is string => !!value

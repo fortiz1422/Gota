@@ -61,6 +61,21 @@ No agregar `Continuar en app` ni crear movimientos desde el Shortcut: lo decide 
 
 > Nota de empaquetado: Apple firma los archivos `.shortcut` al compartirlos desde Shortcuts/iCloud. Este entorno Linux puede versionar y validar la receta, pero **no puede generar un `.shortcut` firmado e instalable**. El paquete final debe reconstruirse y publicarse desde un iPhone, iPad o Mac con Shortcuts.
 
+## Preguntar la categoría
+
+Si al comprobante solo le falta la categoría, la respuesta incluye `ask_category` (la pregunta), `categories` (las más usadas primero) y `receipt_id`. Después de **Obtener contenido de URL**:
+
+1. **Obtener valor del diccionario** `ask_category`.
+2. **Si** ese valor **tiene algún valor**:
+   - **Obtener valor del diccionario** `categories` de la respuesta.
+   - **Elegir de la lista** con ese resultado; indicación: `ask_category`.
+   - **Obtener valor del diccionario** `receipt_id` de la respuesta.
+   - **Obtener contenido de URL** `https://<dominio-de-gota>/api/shortcut/v1/receipts/category`: `POST`, mismo header `Authorization`, cuerpo **JSON** con `receipt_id` y `category` (el elemento elegido).
+   - **Mostrar notificación** con el `message` de esta segunda respuesta.
+3. **De lo contrario**: **Mostrar notificación** con el `message` de la primera.
+
+Si se cancela la lista, el comprobante queda en la bandeja. La respuesta se acepta durante una hora y solo desde el mismo dispositivo. Al confirmar, Gota guarda el comercio con esa categoría, salvo que ya tenga gastos en otra.
+
 ## Contrato esperado de respuesta para el Shortcut
 
 La receta contempla estos resultados sin guardar datos financieros:

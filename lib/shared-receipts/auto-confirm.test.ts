@@ -133,6 +133,22 @@ describe('autoConfirmReceipt', () => {
     expect(confirm).not.toHaveBeenCalled()
   })
 
+  it('asks for the category when it is the only thing missing', async () => {
+    const { run, confirm } = setup({ resolveAlias: async () => null })
+    await expect(run()).resolves.toMatchObject({
+      outcome: 'needs_review',
+      ask_category: '$4.100 en Kiosco Sol. ¿Qué categoría?',
+    })
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('does not ask when something else also needs review', async () => {
+    const { run } = setup({ resolveAlias: async () => null, hasSimilarExpense: async () => true })
+    const result = await run()
+    expect(result.ask_category).toBeUndefined()
+    expect(result.reasons).toEqual(['Posible duplicado'])
+  })
+
   it('does nothing when switched off', async () => {
     const { run, confirm } = setup()
     await expect(run(false)).resolves.toMatchObject({ outcome: 'needs_review' })
