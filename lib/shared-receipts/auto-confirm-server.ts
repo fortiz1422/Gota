@@ -6,6 +6,7 @@ import { autoConfirmReceipt, type AutoConfirmResult } from './auto-confirm'
 import { receiptDuplicateAmounts } from './bulk-review'
 import { matchProfileName } from './profile-name-match'
 import { confirmSharedPurchase } from './operations'
+import { matchExpenseHistory } from './history-match'
 
 const BUCKET = 'shared-receipts-private'
 
@@ -49,7 +50,17 @@ export async function autoConfirmShortcutReceipt(
           .eq('user_id', userId)
           .limit(500)
         if (error) throw error
-        return matchProfileName(merchant, data ?? []) ?? match
+        const profile = matchProfileName(merchant, data ?? [])
+        if (profile) return profile
+        const { data: history, error: historyError } = await admin
+          .from('expenses')
+          .select('description,category')
+          .eq('user_id', userId)
+          .ilike('description', `%${merchant.replace(/[\\%_]/g, '\\$&')}%`)
+          .order('date', { ascending: false })
+          .limit(100)
+        if (historyError) throw historyError
+        return matchExpenseHistory(merchant, history ?? []) ?? match
       },
       async listAccounts() {
         const { data, error } = await admin.from('accounts').select('*').eq('user_id', userId)
