@@ -117,6 +117,21 @@ function describe(evidence: ReceiptProposal | null, name?: string): string {
   return `${formatAmount(evidence.amount, evidence.currency)}${merchant ? ` en ${merchant}` : ''}`
 }
 
+/** Second line of the notification: where and when the expense landed. */
+function details(
+  expense: ConfirmSharedPurchase,
+  accounts: Account[],
+  cards: Card[],
+  today: string
+): string {
+  const source = expense.card_id
+    ? cards.find((card) => card.id === expense.card_id)?.name
+    : accounts.find((account) => account.id === expense.account_id)?.name
+  const [, month, day] = expense.date.split('-')
+  const date = expense.date === today ? 'Hoy' : `${day}/${month}`
+  return [expense.category, source, date].filter(Boolean).join(' · ')
+}
+
 function review(evidence: ReceiptProposal | null, reasons: string[]): AutoConfirmResult {
   const summary = describe(evidence)
   return {
@@ -151,8 +166,8 @@ export async function autoConfirmReceipt(
       return review(null, ['Todavía no se analizó'])
     evidence = parsed.data
     // MODO's success screen shows no date: the capture is taken right after paying.
-    const assumedToday = !evidence.occurred_at && evidence.operation_status === 'completed'
-    if (assumedToday) evidence = { ...evidence, occurred_at: `${deps.today()}T12:00:00-03:00` }
+    if (!evidence.occurred_at && evidence.operation_status === 'completed')
+      evidence = { ...evidence, occurred_at: `${deps.today()}T12:00:00-03:00` }
     if (!options.enabled) return review(evidence, [])
 
     const match = evidence.merchant_or_counterparty
@@ -205,7 +220,7 @@ export async function autoConfirmReceipt(
       outcome: 'confirmed',
       reasons: [],
       expense_id: expenseId,
-      message: `Cargado: ${describe(evidence, match?.display_name)}${assumedToday ? ' (con fecha de hoy)' : ''}`,
+      message: `Cargado: ${describe(evidence, match?.display_name)}\n${details(ready.data, accounts, cards, deps.today())}`,
     }
   } catch {
     return review(evidence, ['No pudimos completar la carga'])
