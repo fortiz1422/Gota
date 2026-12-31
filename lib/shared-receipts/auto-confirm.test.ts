@@ -52,7 +52,7 @@ describe('autoConfirmReceipt', () => {
     await expect(run()).resolves.toMatchObject({
       outcome: 'confirmed',
       expense_id: 'expense-1',
-      message: 'Cargado: $4.100 en Kiosco',
+      message: 'Cargado: $4.100 en Kiosco\nKiosco y Varios · Galicia · Hoy',
     })
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({ account_id: ACCOUNT, payment_method: 'TRANSFER', is_want: false })
@@ -62,7 +62,7 @@ describe('autoConfirmReceipt', () => {
   it('uses today when a completed receipt shows no date', async () => {
     const { run, confirm } = setup({}, { occurred_at: null })
     await expect(run()).resolves.toMatchObject({
-      message: 'Cargado: $4.100 en Kiosco (con fecha de hoy)',
+      message: 'Cargado: $4.100 en Kiosco\nKiosco y Varios · Galicia · Hoy',
     })
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-12-29' }))
   })
