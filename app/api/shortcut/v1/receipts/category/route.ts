@@ -24,6 +24,18 @@ function reply(status: number, body: object) {
   return NextResponse.json(withShortcutReceiptMessage(body), { status, headers })
 }
 
+/** Says what arrived, so a wrong variable in the Shortcut can be spotted on the phone. */
+function received(input: unknown): string {
+  if (!input || typeof input !== 'object') return 'No llegaron campos. Revisá que el cuerpo sea JSON.'
+  const fields = Object.entries(input).map(([key, value]) => {
+    const text = typeof value === 'string' ? value : JSON.stringify(value)
+    // A token picked by mistake must never show up in a notification.
+    const shown = text.includes('gota_') ? '(el token)' : text.slice(0, 40)
+    return `${key.slice(0, 20)}=«${shown}»`
+  })
+  return `Llegó: ${fields.slice(0, 4).join(', ') || 'nada'}`
+}
+
 export async function POST(request: Request) {
   if (!isShortcutReceiptsEnabled(process.env.SHORTCUT_RECEIPTS_ENABLED))
     return reply(404, { error: 'not_found' })
@@ -58,8 +70,10 @@ export async function POST(request: Request) {
     if (authorization.kind !== 'authorized') return reply(401, { error: 'unauthorized' })
     const { id: deviceId, userId } = authorization.device
 
-    const body = BodySchema.safeParse(await request.json().catch(() => null))
-    if (!body.success) return reply(400, { message: 'No entendí la categoría. Revisá en Gota.' })
+    const input: unknown = await request.json().catch(() => null)
+    const body = BodySchema.safeParse(input)
+    if (!body.success)
+      return reply(400, { message: `No entendí la categoría. ${received(input)}` })
     const { receipt_id: receiptId, category } = body.data
 
     // Only the device that sent the receipt, and only while it is fresh.
