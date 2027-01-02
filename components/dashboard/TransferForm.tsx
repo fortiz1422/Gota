@@ -2,7 +2,7 @@
 
 import { FittedAmountInput } from '@/components/ui/FittedAmountInput'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useQueryClient } from '@tanstack/react-query'
 import { Bank } from '@phosphor-icons/react'
@@ -14,6 +14,16 @@ import {
   formatMonetaryInput,
   normalizeMonetaryInput,
 } from '@/lib/mobile-income-transfer-surfaces'
+import {
+  findShortBalance,
+  formatBalanceForWarning,
+} from '@/lib/transfer-balance-warning'
+import {
+  editTransferAmounts,
+  transferDestination,
+  type TransferAmounts,
+  type TransferField,
+} from '@/lib/transfer-exchange'
 import type { Account } from '@/types/database'
 
 interface Props {
@@ -47,6 +57,17 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
   const [note, setNote] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [isChecking, setIsChecking] = useState(false)
+  const [shortBalance, setShortBalance] = useState<number | null>(null)
+  const checkRef = useRef<object | null>(null)
+  const savingRef = useRef(false)
+  const warnedAtRef = useRef(0)
+  const actionRef = useRef<HTMLButtonElement>(null)
+  const anchorRef = useRef<number | null>(null)
+  const latestAmountRef = useRef('')
+  const typedRef = useRef<TransferAmounts['typed']>(null)
+  const warningRef = useRef(false)
+  const warningId = useId()
   const sameCurrency = currencyFrom === currencyTo
 
   useEffect(() => {
@@ -56,57 +77,108 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled || !data?.venta) return
+        // A late quote never goes over a hand-typed rate or destination, nor changes
+        // a transfer being checked, warned about or saved: what is seen is what saves.
+        if (
+          typedRef.current ||
+          warningRef.current ||
+          checkRef.current ||
+          savingRef.current
+        )
+          return
         const rate = data.venta
+        // The amount on screen now, not the one there when the quote was requested.
+        const amount = Number(latestAmountRef.current)
         setExchangeRate(String(rate))
-        if (amountFrom && Number(amountFrom) > 0)
-          setAmountTo(
-            (currencyFrom === 'ARS'
-              ? Number(amountFrom) / rate
-              : Number(amountFrom) * rate
-            ).toFixed(2)
-          )
+        if (amount > 0)
+          setAmountTo(transferDestination(amount, rate, currencyFrom))
       })
       .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [sameCurrency, currencyFrom, currencyTo]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sameCurrency, currencyFrom, currencyTo])
 
+  /** A pending check answers for what was on screen at the tap: any edit or close voids it. */
+  const cancelCheck = () => {
+    checkRef.current = null
+    setIsChecking(false)
+  }
+  /** Amount, origin, currency or date changed: the warning no longer describes this transfer. */
+  const discardWarning = () => {
+    cancelCheck()
+    warningRef.current = false
+    setShortBalance(null)
+  }
+  const close = () => {
+    cancelCheck()
+    onClose()
+  }
+  useEffect(
+    () => () => {
+      checkRef.current = null
+    },
+    []
+  )
+
+  // Keeps the distance to the bottom: on screens that scroll, «Corregir» lands where the save
+  // button was. On taller ones the message does. Either way a second tap does not confirm.
+  useLayoutEffect(() => {
+    if (shortBalance === null) return
+    const button = actionRef.current
+    const scroller = button?.closest('[data-task-scroll]')
+    if (scroller && anchorRef.current !== null)
+      scroller.scrollTop = scroller.scrollHeight - anchorRef.current
+    button?.focus()
+  }, [shortBalance])
+
+  const editAmounts = (field: TransferField, value: string) => {
+    const next = editTransferAmounts(
+      {
+        amountFrom,
+        amountTo,
+        rate: exchangeRate,
+        typed: typedRef.current,
+        impliedRate: null,
+      },
+      field,
+      value,
+      currencyFrom,
+      currencyTo
+    )
+    typedRef.current = next.typed
+    setAmountFrom(next.amountFrom)
+    setAmountTo(next.amountTo)
+    setExchangeRate(next.rate)
+  }
   const updateAmountFrom = (display: string) => {
     const raw = normalizeMonetaryInput(display, amountFrom)
-    setAmountFrom(raw)
-    if (sameCurrency) setAmountTo(raw)
-    else if (exchangeRate && Number(raw) > 0 && Number(exchangeRate) > 0)
-      setAmountTo(
-        (currencyFrom === 'ARS'
-          ? Number(raw) / Number(exchangeRate)
-          : Number(raw) * Number(exchangeRate)
-        ).toFixed(2)
-      )
+    discardWarning()
+    latestAmountRef.current = raw
+    editAmounts('amountFrom', raw)
   }
   const updateAmountTo = (display: string) => {
     const raw = normalizeMonetaryInput(display, amountTo)
-    setAmountTo(raw)
-    if (!sameCurrency && amountFrom && raw) {
-      const rate = Number(amountFrom) / Number(raw)
-      if (rate > 0) setExchangeRate(rate.toFixed(2))
-    }
+    cancelCheck()
+    editAmounts('amountTo', raw)
   }
   const updateRate = (display: string) => {
     const raw = normalizeMonetaryInput(display, exchangeRate)
-    setExchangeRate(raw)
-    if (!sameCurrency && amountFrom && Number(raw) > 0)
-      setAmountTo((Number(amountFrom) / Number(raw)).toFixed(2))
+    cancelCheck()
+    editAmounts('rate', raw)
   }
   const changeCurrency = (side: 'from' | 'to', value: Currency) => {
+    discardWarning()
     if (side === 'from') setCurrencyFrom(value)
     else setCurrencyTo(value)
     const other = side === 'from' ? currencyTo : currencyFrom
     setAmountTo(value === other ? amountFrom : '')
     setExchangeRate('')
+    typedRef.current = null
   }
 
-  async function handleSave() {
+  async function handleSave(confirmed = false) {
+    if (checkRef.current || savingRef.current) return
     if (!fromAccountId || !toAccountId)
       return setError('Seleccioná las cuentas')
     if (fromAccountId === toAccountId && sameCurrency)
@@ -117,6 +189,30 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
       return setError('Ingresá el monto de destino')
     if (!date) return setError('Ingresá la fecha')
     setError(null)
+    if (!confirmed) {
+      const check = {}
+      checkRef.current = check
+      setIsChecking(true)
+      const balance = await findShortBalance({
+        accountId: fromAccountId,
+        currency: currencyFrom,
+        amount: Number(amountFrom),
+        date,
+      })
+      if (checkRef.current !== check) return
+      cancelCheck()
+      if (balance !== null) {
+        const scroller = actionRef.current?.closest('[data-task-scroll]')
+        anchorRef.current = scroller
+          ? scroller.scrollHeight - scroller.scrollTop
+          : null
+        warnedAtRef.current = Date.now()
+        warningRef.current = true
+        setShortBalance(balance)
+        return
+      }
+    }
+    savingRef.current = true
     setIsSaving(true)
     try {
       const res = await fetch('/api/transfers', {
@@ -146,10 +242,22 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
       onSaved?.()
       onClose()
     } catch (err) {
+      savingRef.current = false
       setError(err instanceof Error ? err.message : 'Error al guardar')
     } finally {
       setIsSaving(false)
     }
+  }
+
+  // The second tap of a double tap never confirms, wherever the layout leaves it.
+  const confirmShortTransfer = () => {
+    if (Date.now() - warnedAtRef.current < 500) return
+    void handleSave(true)
+  }
+  const correctAmount = () => {
+    warningRef.current = false
+    setShortBalance(null)
+    amountFromRef.current?.focus()
   }
 
   const currencyToggle = (
@@ -187,7 +295,7 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
             className={`${fieldClass} mt-2`}
           /></div>{currencyToggle(currencyFrom, (value) => changeCurrency('from', value))}</section>)}
       open
-      onClose={onClose}
+      onClose={close}
       appearance="compact"
       footerSafeArea="exact"
       viewportHeight="large"
@@ -198,17 +306,62 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
       footer={
         <>
           <InlineError message={error} className="mb-3" />
-          <button
-            type="button"
-            data-primary-action
-            onClick={() => {
-              void handleSave()
-            }}
-            disabled={isSaving}
-            className="rounded-button bg-primary type-body-lg min-h-12 w-full px-4 text-white disabled:opacity-45"
-          >
-            {isSaving ? 'Guardando…' : 'Registrar transferencia'}
-          </button>
+          {shortBalance === null ? (
+            <button
+              ref={actionRef}
+              type="button"
+              data-primary-action
+              onClick={() => {
+                void handleSave()
+              }}
+              disabled={isSaving || isChecking}
+              className="rounded-button bg-primary type-body-lg min-h-12 w-full px-4 text-white disabled:opacity-45"
+            >
+              {isSaving
+                ? 'Guardando…'
+                : isChecking
+                  ? 'Revisando saldo…'
+                  : 'Registrar transferencia'}
+            </button>
+          ) : (
+            <div
+              role="alertdialog"
+              aria-label="Aviso de saldo"
+              aria-describedby={warningId}
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape') return
+                e.stopPropagation()
+                if (!isSaving) correctAmount()
+              }}
+            >
+              <p
+                id={warningId}
+                className="rounded-card border-warning/30 bg-warning/10 type-body text-text-primary mb-3 border p-3"
+              >
+                Según Gota, en{' '}
+                {activeAccounts.find((a) => a.id === fromAccountId)?.name} hay{' '}
+                {formatBalanceForWarning(shortBalance, currencyFrom)}.
+                ¿Registrar igual?
+              </p>
+              <button
+                type="button"
+                onClick={confirmShortTransfer}
+                disabled={isSaving}
+                className="rounded-button bg-primary type-body-lg min-h-12 w-full px-4 text-white disabled:opacity-45"
+              >
+                {isSaving ? 'Guardando…' : 'Registrar igual'}
+              </button>
+              <button
+                ref={actionRef}
+                type="button"
+                onClick={correctAmount}
+                disabled={isSaving}
+                className="rounded-button bg-primary-soft type-body-lg text-primary mt-3 min-h-12 w-full px-4 disabled:opacity-45"
+              >
+                Corregir
+              </button>
+            </div>
+          )}
         </>
       }
     >
@@ -222,7 +375,10 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
             <select
               id="transfer-from-account"
               value={fromAccountId}
-              onChange={(e) => setFromAccountId(e.target.value)}
+              onChange={(e) => {
+                discardWarning()
+                setFromAccountId(e.target.value)
+              }}
               className="type-body text-text-primary min-w-0 flex-1 border-0 bg-transparent py-3 outline-none focus:ring-0 focus-visible:!outline-none focus-visible:ring-0"
             >
               {activeAccounts.map((a) => (
@@ -244,7 +400,10 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
             <select
               id="transfer-to-account"
               value={toAccountId}
-              onChange={(e) => setToAccountId(e.target.value)}
+              onChange={(e) => {
+                cancelCheck()
+                setToAccountId(e.target.value)
+              }}
               className="type-body text-text-primary min-w-0 flex-1 border-0 bg-transparent py-3 outline-none focus:ring-0 focus-visible:!outline-none focus-visible:ring-0"
             >
               {activeAccounts.map((a) => (
@@ -294,7 +453,10 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
             id="transfer-date"
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => {
+              discardWarning()
+              setDate(e.target.value)
+            }}
             className={fieldClass}
           />
         </div>
@@ -309,7 +471,10 @@ export function TransferForm({ accounts, onClose, onSaved }: Props) {
             id="transfer-note"
             type="text"
             value={note}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => {
+              cancelCheck()
+              setNote(e.target.value)
+            }}
             maxLength={100}
             placeholder="Para qué fue…"
             className={fieldClass}
